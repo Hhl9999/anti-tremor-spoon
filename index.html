@@ -101,17 +101,24 @@ function thApp(p){                // 樞軸處平移視傾角 a/g（° rms）
 function slosh(p){return Math.sqrt(1.841*G*1000/p.Rb*Math.tanh(1.841*p.h/p.Rb))/(2*PI)}
 const sdof=(f,fn,z)=>{const r=f/fn,q=(2*z*r)**2;return Math.sqrt((1+q)/((1-r*r)**2+q))};
 const lat=(f,fn,z,off)=>{const r=f/fn,q=(2*z*r)**2;return Math.sqrt(((off*r*r)**2+q)/((1-r*r)**2+q))};
+/* 共振峰校準：報告實測峰值（圖34、36、肆四(三)）比公式低或高，只修正 fₙ 附近 */
+const bump=(f,o)=>Math.exp(-((Math.log(f/o.fn)/.07)**2));
+/* 平衡環平移的頻率形狀（讀自報告圖37(a)），頻段平均不變 */
+const GX=[3.5,3.9,4.4,5.2,6.2,7.5,10.5],GY=[-.06,-.04,.05,.04,.005,-.005,-.005];
+const gshape=f=>{if(f<=GX[0])return GY[0];if(f>=10.5)return GY[6];let i=0;while(f>GX[i+1])i++;return GY[i]+(GY[i+1]-GY[i])*(f-GX[i])/(GX[i+1]-GX[i])};
+const GM=mean(band.map(gshape));
 function Tyaw(f,p,o){             // 偏航（平移）湯勺側向力
   if(p.arch==='rigid')return 1;
-  if(p.arch==='gimbal')return p.cal?p.cal.yaw:p.wire?1.052:1;
+  if(p.arch==='gimbal')return p.cal?p.cal.yaw*(1+(p.cal.gs||0)*(gshape(f)-GM)):p.wire?1.052:1;
   let t=p.arch==='long'?sdof(f,o.fn,o.zeta):lat(f,o.fn,o.zeta,o.off);
   if(p.wire)t=(t**8+FLOOR**8)**.125;
+  if(p.cal&&p.cal.pk)t*=Math.exp(p.cal.pk[0]*bump(f,o));
   if(p.cal&&p.cal.g){const g=p.cal.g,w=f>=3.5?1:Math.max(0,(f-o.fn)/(3.5-o.fn));t*=Math.exp(w*(g[0]+g[1]*Math.log(Math.min(12,Math.max(3.5,f))/7)))}
   return o.lock+(1-o.lock)*t;
 }
 function TyawAng(f,p,o){          // 偏航角度（非灑出指標）
   if(!isPend(p))return p.arch==='rigid'?1:1.65;
-  const r=f/o.fn,sw=p.R/o.Lp*r*r/Math.sqrt((1-r*r)**2+(2*o.zeta*r)**2);
+  const r=f/o.fn,sw=p.R/o.Lp*r*r/Math.sqrt((1-r*r)**2+(2*o.zeta*r)**2)*(p.cal&&p.cal.pk?Math.exp(p.cal.pk[1]*bump(f,o)):1);
   return Math.sqrt(1+((1-o.lock)*sw)**2);
 }
 /* 扭轉：頻段平均目標值 [角度, 側向力]，形式皆為 θ/A + b（肆四(二)4）
@@ -131,7 +138,7 @@ const S0=f=>{const x=Math.log(f);let i=x<SX[1]?0:x<SX[2]?1:2;return Math.exp(SY[
 const S0m=mean(band.map(S0)),SH=7/Math.log(3);
 function rollMean(A,p,o){return rollTarget(A,p,o)[0]}
 const angAt=(f,t)=>t[0]>=1?1:Math.min(1,t[0]*SH/Math.max(f,2.5));
-function TrollAng(f,A,p,o){return p.arch==='rigid'?1:angAt(f,rollTarget(A,p,o))}
+function TrollAng(f,A,p,o){return p.cal&&p.cal.lockA?p.cal.lockA:p.arch==='rigid'?1:angAt(f,rollTarget(A,p,o))}
 function Troll(f,A,p,o){
   if(p.arch==='rigid')return 1;const t=rollTarget(A,p,o),raw=angAt(f,t)*lever(f,p,o);
   if(p.arch==='gimbal')return raw;
@@ -146,8 +153,8 @@ function summary(p){
   Object.assign(r,population(p,o));return r;
 }
 /* 38 位模擬患者 [峰頻率, 代號, 平移/旋轉比, 峰權重, 背景斜率]
-   峰頻率人數讀自報告圖37(a)；比值範圍 4.0–14.9×；頻譜為合成，形狀已調整使預測分布等於報告圖38 */
-const patients=[[3.5156,"071",7,0.34,1.5],[3.5156,"S02",7.81,0.18,1.5],[3.5156,"S03",6.14,0.12,1.5],[3.9063,"095",4,0.1,1.5],[3.9063,"S05",8.59,0.18,1.5],[3.9063,"S06",8.47,0.14,1.5],[4.2969,"S07",5.78,0.02,1.5],[4.2969,"S08",5.58,0.1,1.5],[4.2969,"S09",13.44,0.2,1.5],[4.6875,"028",14.9,0.18,1.5],[4.6875,"S11",7.62,0.12,1.5],[4.6875,"S12",7.22,0.22,1.5],[5.0781,"S13",7.42,0.04,1],[5.0781,"S14",8.25,0.02,1.25],[5.0781,"S15",8.05,0.08,1.25],[5.0781,"S16",6.63,0.18,1],[5.0781,"S17",5.8,0.02,0.75],[5.0781,"S18",11.31,0.04,1.5],[5.4688,"S19",8.97,0.02,1.25],[5.4688,"S20",7.48,0.02,1.75],[5.4688,"S21",7.88,0.02,1.5],[5.4688,"S22",8.01,0.02,1],[5.8594,"S23",5.89,0.02,0.5],[6.25,"S24",9.7,0.04,0.75],[6.25,"S25",6.01,0.02,1.5],[6.25,"S26",12.8,0.22,1.5],[6.25,"S27",9.7,0.02,1.5],[6.25,"S28",5.62,0.02,2.25],[7.0313,"411",4.41,0.1,2],[7.4219,"S30",4.99,0.02,1.25],[7.4219,"S31",7.61,0.02,1.25],[7.4219,"S32",9.34,0.1,1.25],[7.8125,"S33",8.37,0.08,1],[7.8125,"S34",13.44,0.02,1.75],[7.8125,"S35",6.22,0.02,1],[7.8125,"S36",11.69,0.08,1.5],[8.2031,"S37",8.2,0.02,1],[8.2031,"S38",10.02,0.04,0.75]].map(([fpk,id,ratio,w,e],i)=>{
+   峰頻率人數讀自報告圖37(a)；比值範圍 4.0–14.9×；頻譜為合成，形狀已調整使預測分布符合報告圖37、38 與長擺 94%。095、028 的峰頻率報告未列，為指定值 */
+const patients=[[3.5156,"071",7,0.34,1.5],[3.5156,"S02",8.2,0.18,1.5],[3.5156,"S03",6.45,0.1,1],[3.9063,"S20",7.85,0.14,1],[3.9063,"S05",9.02,0.02,0.5],[3.9063,"S06",8.89,0.06,1],[4.2969,"S07",6.07,0.1,1],[4.2969,"S08",5.86,0.1,1],[4.2969,"S09",14.11,0.02,1.5],[4.6875,"028",14.9,0.14,1.5],[4.6875,"S11",8,0.14,1],[4.6875,"S12",7.58,0.18,1],[5.0781,"S13",7.79,0.26,1.5],[5.0781,"S14",8.66,0.18,1],[5.0781,"S15",8.45,0.18,1],[5.0781,"S16",6.96,0.26,1],[5.0781,"S17",6.09,0.22,1],[5.0781,"S18",11.88,0.22,1.5],[5.4688,"S19",9.42,0.22,1],[5.4688,"095",4,0.86,1],[5.4688,"S21",8.27,0.26,1],[5.4688,"S22",8.41,0.22,1],[5.8594,"S23",5.57,0.18,0.5],[6.25,"S24",10.19,0.3,1],[6.25,"S25",6.31,0.26,0.5],[6.25,"S26",13.44,0.74,1],[6.25,"S27",10.19,0.18,0.5],[6.25,"S28",5.9,0.1,0.5],[7.0313,"411",4.41,0.26,-1],[7.4219,"S30",5.76,0.06,0],[7.4219,"S31",7.99,0.26,0],[7.4219,"S32",9.81,0.06,0.5],[7.8125,"S33",8.79,0.1,0.5],[7.8125,"S34",14.11,0.14,1],[7.8125,"S35",6.53,0.18,-0.5],[7.8125,"S36",12.27,0.1,0.5],[8.2031,"S37",8.61,0.02,1],[8.2031,"S38",10.52,0.02,0.5]].map(([fpk,id,ratio,w,e],i)=>{
   const g=(f,m,s)=>Math.exp(-((f-m)**2)/2/s/s)/s;
   let S=band.map(f=>w*g(f,fpk,.6)+(1-w)*.36*(f/7)**e+.04*g(f,2*fpk,.7)),n=mean(S);S=S.map(x=>x/n);
   let Q=S.map((x,j)=>x/band[j]**4);n=mean(Q);Q=Q.map(x=>x/n);     // 同一剛體運動：角度功率 = 加速度功率 / f⁴
@@ -227,10 +234,14 @@ const PRESETS=(()=>{
   bare('L80_BARE',80,'80 mm 裸擺','80 mm bare',77,.033,2.9,1.1,{yaw:[.061,.068],floor:.065,rollA:[.05,.09],roll:[.53,.55],plat:2.33},v4)];
   /* 實測校準：讓每個情境的頻段平均與底值等於報告值（圖 34–36、表 18–20） */
   const mid=a=>(a[0]+a[1])/2;
+  /* 共振峰 [側向力, 擺角]：C25 圖34；25/30/40 mm 圖36(a)；60、80 mm 取報告範圍 17–20 倍之中值 */
+  const PK={P4_C25_BEST:[.9,30],W3_FULL_2:[.9,30],L25_BARE:[2.3],L30_BARE:[1.27],L40_BARE:[1.02],L60_BARE:[.85,18.5],L80_BARE:[.76,18.5]},GS=.7;
   for(const q of L){const p=q.p,m=q.meas;q.raw=Phys.summary(p);p.cal={tau:p.tau};
-    if(p.arch==='gimbal'){p.cal.yaw=q.id==='P2_GIMBAL_V1'?1.022:1.052;continue}
+    if(p.arch==='gimbal'){if(q.id==='P2_GIMBAL_V1'){p.cal.yaw=1.022;p.cal.lockA=1.014}else{p.cal.yaw=1.052;p.cal.gs=GS}continue}
     if(p.arch!=='cop')continue;
     const o=Phys.derive(p),get=g=>{p.cal.g=g;return[Phys.mean(Phys.band.map(f=>Phys.Tyaw(f,p,o)))/mid(m.yaw),Phys.mean(Phys.hi.map(f=>Phys.Tyaw(f,p,o)))/m.floor]};
+    if(PK[q.id]){const fr=[...Array(161).keys()].map(i=>o.fn*(.8+i*.0025)),mx=F=>Math.max(...fr.map(f=>F(f,p,o)));p.cal.pk=[0,0];
+      p.cal.pk[0]=Phys.solve(PK[q.id][0],x=>{p.cal.pk[0]=x;return mx(Phys.Tyaw)},-3,3);if(PK[q.id][1])p.cal.pk[1]=Phys.solve(PK[q.id][1],x=>{p.cal.pk[1]=x;return mx(Phys.TyawAng)},-3,0)}
     let g=[0,0];for(let i=0;i<60;i++){const[a,b]=get(g);g=[g[0]-Math.log(a)*.6-Math.log(b)*.1,g[1]+(Math.log(a)-Math.log(b))*1.2]}p.cal.g=g;
     if(m.roll&&q.id!=='P4_C25_BEST'){const a0=.13/.79+.09,b0=.69/.79+.24;p.cal.roll=[mid(m.rollA)/a0,mid(m.roll)/b0]}else p.cal.roll=[1,1];
   }
@@ -452,6 +463,7 @@ function build(){
   <li>${t('平移的死區以樞軸視傾角 a/g 判定，不用握柄轉角。否則無配重擺（死區 ±1.9°、輸入 0.6°）會被誤判為鎖死，與實測 0.39 矛盾。','For translation, the dead zone is compared with pivot apparent tilt a/g, not handle angle. Otherwise the unweighted pendulum (±1.9° dead zone, 0.6° input) would be called locked, contradicting the measured 0.39.')}</li>
   <li>${t('「報告實測」模式以實測值校準；進入「自由設計」並改動機構後，改用未校準的物理模型估算，裸擺平移可能偏低兩到三成。','Report cases are calibrated to measurements. Once you change the mechanism in Free design, the uncalibrated model is used and can read 20–30% low for unweighted pendulums.')}</li>
   <li>${t('扭轉採報告的經驗式（角度 0.13°/A + 0.09、側向力 0.69°/A + 0.24）與圖 35 的頻率形狀；套回患者時取兩次重複的平均，與報告相同。','Twist uses the report’s fits (angle 0.13°/A + 0.09, force 0.69°/A + 0.24) and the frequency shape of Fig 35. Patient predictions average the two repeats, as in the report.')}</li>
+  <li>${t('共振峰高度依報告實測校準（最佳版側向力 0.9、擺角約 30 倍，圖 34；裸擺見圖 36）。公式本身在共振處會算出較尖的峰（1.1 與 56 倍）。','Resonance peak heights are calibrated to the report’s measurements (best version: side force 0.9, swing about 30×, Fig 34; bare pendulums, Fig 36). The formula alone gives sharper peaks (1.1 and 56×).')}</li>
   <li>${t('38 位患者的頻譜為合成，已調整使分布等於報告圖 38。平衡環的患者扭轉曲線在報告中為暫定值，此處以中位數 1.052 校準。','The 38 patient spectra are synthetic, tuned so their distribution matches report Fig 38. The gimbal twist curve is provisional in the report and is calibrated here to the 1.052 median.')}</li>
   <li>${t('3D 外形依報告照片與 CAD 重建；湯勺與手是示意，實驗時勺面位置裝的是 MPU6050 感測器。','The 3D shape is rebuilt from the report’s photos and CAD. The bowl and hand are illustrative; in the tests an MPU6050 sensor sat at the bowl position.')}</li>
   <li>${t('「加配重可減少扭轉」是報告的未來展望，尚無實測，本模型不會顯示此好處。','That added weight reduces twist is the report’s future work, not yet measured, so this model does not show that benefit.')}</li>
@@ -501,7 +513,7 @@ function pinfo(){const e=$('#pinfo');if(!pat){e.textContent=t('目前使用搖�
   e.innerHTML=t(`峰頻率 <b>${pat.fpk} Hz</b>，握柄峰值角度 <b>${pat.peak}°</b>。${pat.id==='PT_P95'?'群體中位數':'這位患者'}用目前湯匙，預測少灑 <b>${(v*100).toFixed(0)}%</b>`,`Peak <b>${pat.fpk} Hz</b>, handle peak <b>${pat.peak}°</b>. Predicted spill reduction with this spoon${pat.id==='PT_P95'?' (group median)':''}: <b>${(v*100).toFixed(0)}%</b>`)+(rep?t(`（報告 ${rep}）`,` (report ${rep})`):'')+t('。','.')+`<br>${t('平移/旋轉比','Translation/rotation')} <b>${pat.ratio}×</b>${t('，扭轉占灑出功率 ',', twist share of spill power ')}<b>${pat.tw}%</b>${pat.est?t('（推估，報告未列數值）',' (estimated; not given in the report)'):''}${t('。測試重點：','. Purpose: ')}${pat.why[en?1:0]}${t('。','.')}`}
 const RG=a=>a[0]===a[1]?String(a[0]):a[0]+'–'+a[1];
 const REP={P2_GIMBAL_V1:{fn:'≈ 2.5'},P3_GIMBAL_V2:{fn:'≈ 1.7',db:'±0.4',red:'−5%（1.052）'},P4_C25_BEST:{yaw:'0.118 ± 0.009',floor:'0.069 ± 0.002',fn:'3.11 ± 0.01',Ts:'≈ 4',db:'±0.3–0.4',red:'85%（83–86%）',roll:'1.12 / 0.84'},P5_THEORY_1HZ:{fn:'1.00',Ts:'4.2',red:'93–94%'},W0_NONE:{fn:'2.66',db:'±1.9'},W1_HALF:{fn:'3.06',db:'±0.4'},W2_FULL_1:{fn:'3.17',db:'±0.3'},W3_FULL_2:{yaw:'0.118 ± 0.009',floor:'0.069 ± 0.002',fn:'3.11 ± 0.01',db:'±0.3–0.4'},L25_BARE:{fn:'2.44–2.50',db:'±2.6–3.3'},L30_BARE:{fn:'2.46–2.49',db:'±1.6–2.6'},L40_BARE:{fn:'2.34–2.39',db:'±1.6–2.4'},L60_BARE:{fn:'2.00–2.05',floor:'0.08–0.09',db:'±1.4–2.0'},L80_BARE:{fn:'1.79–1.81',floor:'0.062–0.068',db:'±0.9–1.3'}};
-function kpis(){const mm=cur?cur.meas:{},rr=cur?{...(mm.yaw?{yaw:RG(mm.yaw)}:{}),...(mm.floor?{floor:''+mm.floor}:{}),...(mm.roll?{roll:RG(mm.roll)}:{}),...(mm.db?{db:'±'+mm.db}:{}),...REP[cur.id]}:{},rk=['yaw','floor','roll','red','fn','Ts','db','f1'];rr.f1='2.8–4.4';if(P.Ar!==.79)delete rr.roll;const o=S.o,pend=Phys.isPend(P),W={good:t('優良','Good'),warn:t('注意','Caution'),crit:t('不良','Poor'),info:t('不適用','N/A')};
+function kpis(){const mm=cur?cur.meas:{},rr=cur?{...(mm.yaw?{yaw:RG(mm.yaw)}:{}),...(mm.floor?{floor:''+mm.floor}:{}),...(mm.roll?{roll:RG(mm.roll)}:{}),...(mm.db?{db:'±'+mm.db}:{}),...REP[cur.id]}:{},rk=['yaw','floor','roll','red','fn','Ts','db','f1'];rr.f1='2.8–4.4 Hz';const ro=cur&&{P4_C25_BEST:'0.052',W3_FULL_2:'0.052',L25_BARE:'0.40',L30_BARE:'0.26–0.27',L40_BARE:'0.12',L60_BARE:'0.05–0.07',L80_BARE:'0.05–0.06'}[cur.id];if(ro)rr.floor+=t('，擬合 |off| ',', fitted |off| ')+ro;if(cur&&['P4_C25_BEST','W3_FULL_2'].includes(cur.id))rr.f1+=t('；擺角約 30°','; swing ≈ 30°');if(P.Ar!==.79)delete rr.roll;const o=S.o,pend=Phys.isPend(P),W={good:t('優良','Good'),warn:t('注意','Caution'),crit:t('不良','Poor'),info:t('不適用','N/A')};
   const pk=4.3*o.plateau,sw=pend?pk:0,lk=P.arch==='rigid'?'info':pend&&o.db>=.8*o.thApp||!pend&&o.db>=.8*P.Ar?'crit':(pend?o.db/o.thApp:o.db/P.Ar)>.3?'warn':'good';
   const ovl=pend&&Math.abs(o.f1-o.fn)<.8||o.f1>=3.5&&o.f1<=5;
   const K=[[t('平移漏過比例（3.5–10.5 Hz 平均）','Translation passed (3.5–10.5 Hz mean)'),fx(S.yaw,3),'',S.yaw<.15?'good':S.yaw<=.35?'warn':'crit',t('剛性湯匙 = 1','Rigid spoon = 1')],
