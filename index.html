@@ -210,7 +210,7 @@ function solve(target,fn,lo,hi){for(let i=0;i<60;i++){const m=(lo+hi)/2;(fn(m)<t
 return{rollTarget,lever,G,PI,D2R,band,hi,mean,quant,isPend,massModel,derive,sdof,lat,Tyaw,TyawAng,rollMean,TrollAng,Troll,summary,patients,table,body,step,solve,DT,NT,slosh};
 })();
 /* ===== 報告實測情境（表 14–20） ===== */
-const BASE={arch:'cop',R:150,s:26.96,m0:2.5,mw:5.8,rw:24.2,I0:220,zAuto:false,zeta:.052,tau:10,tau0:10,wire:true,mode:'noise',Ay:.6,Ar:.79,tw:1.5,fpk:5.5,Rb:20,h:8,fb:4};
+const BASE={arch:'cop',R:150,s:26.96,m0:2.5,mw:5.8,rw:24.2,I0:220,zAuto:false,zeta:.052,tau:10,tau0:10,wire:true,mode:'noise',Ay:.6,Ar:.79,Ap:.45,tw:1.5,fpk:5.5,Rb:20,h:8,fb:4};
 const PRESETS=(()=>{
   const LpOf=q=>{const m=Phys.massModel(q);return m.S2/m.S1};
   const wt=(id,zh,en,mw,Lp,z,tau,meas,s=26.96)=>{const p={...BASE,s,mw,zeta:z,tau};p.rw=+Phys.solve(Lp,r=>LpOf({...p,rw:r}),18,40).toFixed(2);return{id,g:1,zh,en,p,meas:{Lp:+Lp.toFixed(1),...meas}}};
@@ -286,74 +286,98 @@ const box=(m,a,b,c,x=0,y=0,z=0)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(a
 const cyl=(m,r1,r2,h,ax='y',x=0,y=0,z=0,n=28)=>{const q=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,n),m);if(ax==='x')q.rotation.z=-PI/2;if(ax==='z')q.rotation.x=PI/2;q.position.set(x,y,z);return q};
 const cap=(m,r,p,q)=>{const a=new THREE.Vector3(...p),b=new THREE.Vector3(...q),g=new THREE.Mesh(new THREE.CapsuleGeometry(r,a.distanceTo(b),8,18),m);g.position.copy(a).add(b).multiplyScalar(.5);g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());return g};
 const tube=(m,r,pts)=>new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p))),40,r,8),m);
-function ringG(w,d,t,h){const rr=(s,w,d,r)=>{const x=-w/2,y=-d/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+d-r);s.quadraticCurveTo(x+w,y+d,x+w-r,y+d);s.lineTo(x+r,y+d);s.quadraticCurveTo(x,y+d,x,y+d-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s};
-  const s=rr(new THREE.Shape(),w,d,4);s.holes.push(rr(new THREE.Path(),w-2*t,d-2*t,2.5));const g=new THREE.ExtrudeGeometry(s,{depth:h-1,bevelEnabled:true,bevelSize:.5,bevelThickness:.5,bevelSegments:2});g.translate(0,0,-(h-1)/2);g.rotateX(PI/2);return g}
+function ringG(w,d,t,h,ro=4,ri=2.5){const rr=(s,w,d,r)=>{const x=-w/2,y=-d/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+d-r);s.quadraticCurveTo(x+w,y+d,x+w-r,y+d);s.lineTo(x+r,y+d);s.quadraticCurveTo(x,y+d,x,y+d-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s};
+  const s=rr(new THREE.Shape(),w,d,ro);s.holes.push(rr(new THREE.Path(),w-2*t,d-2*t,ri));const g=new THREE.ExtrudeGeometry(s,{depth:h-.8,bevelEnabled:true,bevelSize:.4,bevelThickness:.4,bevelSegments:2});g.translate(0,0,-(h-.8)/2);g.rotateX(PI/2);return g}
 /* 對頂錐點樞軸：黃銅嵌件 + M2.5 錐端止付螺絲（683 版改畫滾珠軸承） */
 function pivotPair(g,ax,half,brg,m){for(const s of[-1,1]){const at=(q,o)=>{q.position[ax]=s*o;g.add(q);return q};
   at(cyl(m.pla_,3.6,3.6,5.4,ax),half);at(cyl(m.brass,2.1,2.1,5.8,ax),half);
   if(brg){at(cyl(m.steel,3.5,3.5,3,ax),half-4.4);at(cyl(m.chip,2.3,2.3,3.1,ax),half-4.4);at(cyl(m.screw,1.5,1.5,14,ax),half-2)}
   else{at(cyl(m.screw,1.25,1.25,6.6,ax),half-.4);const c=at(cyl(m.screw,.02,1.25,1.6,ax),half-4.4);if(ax==='z')c.rotation.x=s>0?-PI/2:PI/2;else c.rotation.z=s>0?PI/2:-PI/2}}}
+/* 實品緊湊型錐點樞軸（對應 SpoonC 實拍方框中環與沉頭 M2.5 錐點止付螺絲） */
+function pivotSleek(g,ax,wallMid,tipAt,bossSpan,m){for(const s of[-1,1]){const at=(q,o)=>{q.position[ax]=s*o;g.add(q);return q};
+  const bLen=3.8,bOut=wallMid+bLen/2,cLen=1.4,shStart=tipAt+cLen,shLen=Math.max(1.5,bOut-shStart);
+  at(ax==='z'?box(m.pla_,bossSpan,5.4,bLen):box(m.pla_,bLen,5.4,bossSpan),wallMid);
+  at(cyl(m.screw,1.35,1.35,shLen,ax),shStart+shLen/2);
+  at(cyl(m.chip,.68,.68,.4,ax),bOut-.05);
+  const c=at(cyl(m.screw,.04,1.25,cLen,ax),tipAt+cLen/2);
+  if(ax==='z')c.rotation.x=s>0?-PI/2:PI/2;else c.rotation.z=s>0?PI/2:-PI/2}}
 function makeBowl(m,p){const g=new THREE.Group(),D=p.h+p.fb,yb=r=>-p.h+D*(r/p.Rb)**2,pr=[];for(let i=0;i<=24;i++){const r=p.Rb*i/24;pr.push(new THREE.Vector2(Math.max(r,.01),yb(r)))}
   pr.push(new THREE.Vector2(p.Rb+.9,p.fb+.25));for(let i=24;i>=0;i--){const r=p.Rb*i/24;pr.push(new THREE.Vector2(Math.max(r*1.045,.01),yb(r)-1.1))}
   const b=new THREE.Mesh(new THREE.LatheGeometry(pr,56),m.steelD);g.add(b);
   const N=56,geo=new THREE.BufferGeometry(),pos=new Float32Array((N+1)*3),ix=[];for(let i=0;i<N;i++)ix.push(0,1+(i+1)%N,1+i);geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setIndex(ix);
   const s=new THREE.Mesh(geo,m.soup);s.frustumCulled=false;g.add(s);const bits=[];for(let i=0;i<7;i++){const a=i*2.4,r=p.Rb*(.18+.09*i)*.9,q=cyl(m.leaf,1.1,1.1,.5,'y',r*Math.cos(a),0,r*Math.sin(a),12);q.userData=[q.position.x,q.position.z];bits.push(q);g.add(q)}
-  g.userData.liquid=eta=>{const km=(p.fb+1.2)/p.Rb,k=Math.max(-km,Math.min(km,Math.tan(Math.max(-1.1,Math.min(1.1,eta)))));pos[0]=pos[1]=pos[2]=0;for(let i=0;i<N;i++){const a=2*PI*i/N,c=Math.cos(a)*k,A=D/p.Rb**2,r=Math.min(p.Rb*.985,(-c+Math.sqrt(c*c+4*A*p.h))/(2*A));pos[3+3*i]=r*Math.cos(a);pos[4+3*i]=-r*c+.05;pos[5+3*i]=r*Math.sin(a)}
-    geo.attributes.position.needsUpdate=true;geo.computeVertexNormals();for(const q of bits){const[x,z]=q.userData;q.position.y=-x*k+.2;q.visible=q.position.y>yb(Math.hypot(x,z))}};
-  g.userData.liquid(0);return g}
+  g.userData.liquid=(etaX,etaZ=0)=>{const km=(p.fb+1.2)/p.Rb;let kx=Math.tan(Math.max(-1.1,Math.min(1.1,etaX))),kz=Math.tan(Math.max(-1.1,Math.min(1.1,etaZ)));const kn=Math.hypot(kx,kz);if(kn>km){kx*=km/kn;kz*=km/kn}pos[0]=pos[1]=pos[2]=0;for(let i=0;i<N;i++){const a=2*PI*i/N,c=Math.cos(a)*kx-Math.sin(a)*kz,A=D/p.Rb**2,r=Math.min(p.Rb*.985,(-c+Math.sqrt(c*c+4*A*p.h))/(2*A));pos[3+3*i]=r*Math.cos(a);pos[4+3*i]=-r*c+.05;pos[5+3*i]=r*Math.sin(a)}
+    geo.attributes.position.needsUpdate=true;geo.computeVertexNormals();for(const q of bits){const[x,z]=q.userData;q.position.y=-x*kx+z*kz+.2;q.visible=q.position.y>yb(Math.hypot(x,z))}};
+  g.userData.liquid(0,0);return g}
 function makeIMU(m){const g=new THREE.Group();g.add(box(m.pcb,20,1.6,16));g.add(box(m.chip,4,1,4,0,1.2,1));g.add(box(m.chip,2,.8,1.6,6,1.1,-2));for(let i=0;i<8;i++)g.add(cyl(m.brass,.55,.55,2.4,'y',-8.6+i*2.45,.6,6.6,10));
   const k=box(m.kap,17,.25,13,2,-1.4,-4);k.rotation.x=.18;g.add(k);g.add(box(m.pla,14,2.4,9,0,-2.2,1));g.userData.liquid=()=>{};return g}
 function makeSpoon(p,o){
   const M=V3.m,m={...M,pla_:V3.ghost?M.plaG:M.pla,steelD:Object.assign(M.steel,{side:THREE.DoubleSide})},root=new THREE.Group(),H=new THREE.Group();root.add(H);H.rotation.order='YXZ';H.position.z=p.R;
-  const P0=new THREE.Group();P0.position.z=-p.R;H.add(P0);const W=new THREE.Group();P0.add(W);const parts=[],real=V3.body==='bowl',mk=(pt,z,e,obj)=>parts.push({pt:new THREE.Vector3(...pt),n:[z,e],o:obj});
+  const P0=new THREE.Group();P0.position.z=-p.R;H.add(P0);const W=new THREE.Group();P0.add(W);const W2=new THREE.Group();W.add(W2);const parts=[],real=V3.body==='bowl',mk=(pt,z,e,obj)=>parts.push({pt:new THREE.Vector3(...pt),n:[z,e],o:obj});
   const rigid=p.arch==='rigid',gim=p.arch==='gimbal',pend=!rigid&&!gim,rc=pend?o.rc:0;
-  const fw=pend?46:real?2*p.Rb+30:46,fd=pend?36:real?2*p.Rb+30:38,z0=rigid?(real?p.Rb-1:7):fd/2;
+  const fw=pend?46:real?2*p.Rb+30:46,fd=pend?46:real?2*p.Rb+30:38,z0=rigid?(real?p.Rb-1:7):fd/2;
   /* 握柄 */
-  const len=p.R-z0-6;P0.add(box(m.pla_,9,6.5,len,0,rigid&&real?p.fb-1.5:0,z0+len/2));P0.add(box(M.pla,15,15,18,0,0,p.R+3));P0.add(box(M.chip,3.2,.3,5,0,3.3,p.R-26));
+  const len=p.R-z0-6;
+  if(pend){const s0=z0+14,s1=z0+30,hw=8,hh=5.4;
+    P0.add(box(m.pla_,hw,hh,s0-z0,0,0,(z0+s0)/2));
+    for(const sx of[-1,1])P0.add(box(m.pla_,2.1,hh,s1-s0,sx*(hw/2-1.05),0,(s0+s1)/2));
+    P0.add(box(m.pla_,hw,hh,z0+len-s1,0,0,(s1+z0+len)/2));
+  }else{P0.add(box(m.pla_,9,6.5,len,0,rigid&&real?p.fb-1.5:0,z0+len/2))}
+  P0.add(box(M.pla,15,15,18,0,0,p.R+3));P0.add(box(M.chip,3.2,.3,5,0,3.3,p.R-26));
   mk([0,4,p.R*.45],'握柄（PLA 3D 列印）','Handle (3D-printed PLA)',P0);
-  if(!rigid){const f=new THREE.Mesh(ringG(fw,fd,4,6),m.pla_);P0.add(f);pivotPair(P0,'z',fd/2-1.6,gim&&p.tau>=100,m);
-    mk([-fw/2,0,0],'握柄環框（兼轉角止擋）','Handle frame (also the end stop)',P0);mk([0,0,-fd/2],p.tau>=100?'683 滾珠軸承樞軸（高摩擦）':'錐點樞軸（M2.5 錐端螺絲）',p.tau>=100?'683 bearing pivot (high friction)':'Cone pivot (M2.5 set screws)',P0)}
+  if(!rigid){
+    if(pend){const f=new THREE.Mesh(ringG(fw,fd,2.8,5.2,2.6,1.6),m.pla_);P0.add(f);pivotSleek(P0,'z',fd/2-1.4,17,7.6,m)}
+    else{const f=new THREE.Mesh(ringG(fw,fd,4,6),m.pla_);P0.add(f);pivotPair(P0,'z',fd/2-1.6,gim&&p.tau>=100,m)}
+    mk([-fw/2,0,0],'握柄環框（兼轉角止擋）','Handle frame (also the end stop)',P0);mk([0,0,-fd/2],p.tau>=100?'683 滾珠軸承樞軸（高摩擦）':'外軸錐點樞軸（沿握柄 Z）',p.tau>=100?'683 bearing pivot (high friction)':'Outer cone pivot (along handle Z)',P0)}
   const bowl=real?makeBowl(m,p):makeIMU(m);
-  if(rigid){W.add(bowl)}
+  if(rigid){W2.add(bowl)}
   else if(gim){const rw=real?2*p.Rb+13:30,rd=real?2*p.Rb+13:24;W.add(new THREE.Mesh(ringG(rw,rd,3,5),M.pla2));const g2=new THREE.Group();W.add(g2);pivotPair(g2,'x',rw/2-1.4,p.tau>=100,{...m,pla_:M.pla2});
-    for(const s of[-1,1])W.add(box(M.pla2,3,3,4,0,0,s*(rd/2+1)));W.add(bowl);mk([rw/2,0,rd/4],'中環（兩軸平衡環）','Middle ring (two-axis gimbal)',W);
-    if(p.mw>0){const r=(p.mw*100*3/4/PI)**(1/3);const q=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),M.w);q.position.y=-p.rw;W.add(q);W.add(cyl(M.cf,1.2,1.2,p.rw,'y',0,-p.rw/2,0))}}
-  else{const hz=fd-14.5;W.add(cyl(M.pla2,4,4,hz,'z'));for(const s of[-1,1]){W.add(cyl(M.screw,2.1,2.1,.5,'z',0,0,s*hz/2));W.add(box(M.pla2,17,3,3,0,0,s*(hz/2-4)))}for(const s of[-1,1])W.add(box(M.pla2,3,3,hz-5,s*8.5,0,0));
-    W.add(cyl(M.pla2,3,2.7,8,'y',0,-5.5,0));const end=rc+(real?p.h:0);W.add(cyl(M.cf,1.5,1.5,end,'y',0,-end/2,0));mk([0,-Math.max(10,rc*.45),0],'Ø3 mm 碳纖維擺桿','Ø3 mm carbon-fibre rod',W);
-    if(p.mw>0){const r=(p.mw*100*3/2/PI)**(1/3),q=new THREE.Mesh(new THREE.SphereGeometry(r,28,16,0,2*PI,0,PI/2),M.w);q.position.y=-p.rw-r*.375;W.add(q);mk([r*.8,-p.rw,0],`鎢配重 ${p.mw.toFixed(1)} g`,`Tungsten weight ${p.mw.toFixed(1)} g`,W)}
-    bowl.position.y=-rc;W.add(bowl);
-    const dot=(mm,y,r)=>{const q=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mm);q.position.set(0,y,0);q.renderOrder=9;q.userData.mark=1;W.add(q)};
-    const st=new THREE.Shape();for(let i=0;i<10;i++){const a=PI/2+PI*i/5,R=i%2?1.35:3.2;i?st.lineTo(R*Math.cos(a),R*Math.sin(a)):st.moveTo(R*Math.cos(a),R*Math.sin(a))}const sm=new THREE.Mesh(new THREE.ShapeGeometry(st),M.star);sm.position.set(0,-o.Lp,0);sm.renderOrder=10;sm.userData={mark:1,star:1};W.add(sm);dot(M.red,0,1.5);dot(M.blu,-o.rcm,1.5);
-    mk([0,-o.Lp,0],`★ 打擊中心 ${o.Lp.toFixed(1)} mm`,`★ Center of percussion ${o.Lp.toFixed(1)} mm`,W)}
-  mk(real?[p.Rb*.9,-rc+p.fb,p.Rb*.3]:[10,-rc,0],real?'湯勺':'MPU6050 感測器（Kapton 固定）',real?'Bowl':'MPU6050 sensor (Kapton tape)',W);
+    for(const s of[-1,1])W.add(box(M.pla2,3,3,4,0,0,s*(rd/2+1)));W2.add(bowl);mk([rw/2,0,0],'中環與橫向內軸（垂直握柄 X）','Middle ring & transverse inner axis (X)',W);
+    if(p.mw>0){const r=(p.mw*100*3/4/PI)**(1/3);const q=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),M.w);q.position.y=-p.rw;W2.add(q);W2.add(cyl(M.cf,1.2,1.2,p.rw,'y',0,-p.rw/2,0))}}
+  else{const rw=34,rd=34;W.add(new THREE.Mesh(ringG(rw,rd,2.8,5.2,2.6,1.6),M.pla2));
+    for(const s of[-1,1])W.add(cyl(M.screw,1.6,1.6,.4,'z',0,0,s*(rd/2+.15)));
+    const g2=new THREE.Group();W.add(g2);pivotSleek(g2,'x',rw/2-1.4,12.8,6.8,{...m,pla_:M.pla2});
+    const hx=25.6;W2.add(cyl(M.pla2,3.95,3.95,hx,'x'));
+    for(const s of[-1,1]){W2.add(cyl(M.pla2,4.4,4.4,2.1,'x',s*(hx/2-1.15),0,0));W2.add(cyl(M.screw,1.65,1.65,.35,'x',s*hx/2,0,0))}
+    /* 圓柱頂部中央 Ø3 mm 碳纖擺桿貫穿孔（與圓柱頂面齊平） */
+    W2.add(cyl(M.chip,1.65,1.65,.5,'y',0,3.7,0));W2.add(cyl(M.cf,1.25,1.25,.8,'y',0,3.58,0));
+    W2.add(cyl(M.pla2,2.7,2.4,3.6,'y',0,-4.4,0));const end=rc+(real?p.h:0);W2.add(cyl(M.cf,1.5,1.5,end,'y',0,-end/2,0));
+    mk([rw/2-1,0,0],'中環與橫向內軸（垂直握柄 X）','Middle ring & transverse inner axis (X)',W);
+    mk([0,-Math.max(10,rc*.45),0],'Ø3 mm 碳纖維擺桿','Ø3 mm carbon-fibre rod',W2);
+    if(p.mw>0){const r=(p.mw*100*3/2/PI)**(1/3),q=new THREE.Mesh(new THREE.SphereGeometry(r,28,16,0,2*PI,0,PI/2),M.w);q.position.y=-p.rw-r*.375;W2.add(q);mk([r*.8,-p.rw,0],`鎢配重 ${p.mw.toFixed(1)} g`,`Tungsten weight ${p.mw.toFixed(1)} g`,W2)}
+    bowl.position.y=-rc;W2.add(bowl);
+    const dot=(mm,y,r)=>{const q=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mm);q.position.set(0,y,0);q.renderOrder=9;q.userData.mark=1;W2.add(q)};
+    const st=new THREE.Shape();for(let i=0;i<10;i++){const a=PI/2+PI*i/5,R=i%2?1.35:3.2;i?st.lineTo(R*Math.cos(a),R*Math.sin(a)):st.moveTo(R*Math.cos(a),R*Math.sin(a))}const sm=new THREE.Mesh(new THREE.ShapeGeometry(st),M.star);sm.position.set(0,-o.Lp,0);sm.renderOrder=10;sm.userData={mark:1,star:1};W2.add(sm);dot(M.red,0,1.5);dot(M.blu,-o.rcm,1.5);
+    mk([0,-o.Lp,0],`★ 打擊中心 ${o.Lp.toFixed(1)} mm`,`★ Center of percussion ${o.Lp.toFixed(1)} mm`,W2)}
+  mk(real?[p.Rb*.9,-rc+p.fb,p.Rb*.3]:[10,-rc,0],real?'湯勺':'MPU6050 感測器（Kapton 固定）',real?'Bowl':'MPU6050 sensor (Kapton tape)',W2);
   if(!real){const y=-rc;for(let i=0;i<4;i++)H.add(tube(M.white,.7,[[3+i*1.5,4,-p.R+z0+22],[3+i*1.5,6,-p.R+z0+60],[5+i*1.5,9,-20],[14+i*1.5,14,30],[24+i*2,4,80]]));P0.add(box(M.kap,11,8,14,0,.6,z0+26));
-    for(let i=0;i<4;i++)W.add(tube(M.cu,.18,[[2+i,3.5,z0+18],[6+i*1.5,10,z0-4],[9+i,2-rc*.3,6],[6-i*2,y+2,6]]))}
+    for(let i=0;i<4;i++)W2.add(tube(M.cu,.18,[[2+i,3.5,z0+18],[6+i*1.5,10,z0-4],[9+i,2-rc*.3,6],[6-i*2,y+2,6]]))}
   if(V3.hand&&real){const h=new THREE.Group(),s=M.skin;H.add(h); /* 右手握持 */
     const palm=new THREE.Mesh(new THREE.SphereGeometry(1,32,24),s);palm.scale.set(15,24,37);palm.position.set(17,-4,-24);palm.rotation.set(.05,.1,.12);h.add(palm);
     [[-52,8.2],[-35.5,8.8],[-19,8.5],[-4,7.4]].forEach(([z,r],i)=>{const dx=i===3?-2:0;h.add(cap(s,r,[17,10,z],[3,14.5,z-1]));h.add(cap(s,r*.94,[3,14.5,z-1],[-13+dx,5,z-2]));h.add(cap(s,r*.86,[-13+dx,5,z-2],[-8,-10,z-1]))});
     h.add(cap(s,9.5,[16,-12,-34],[6,-12,-58]));h.add(cap(s,8.2,[6,-12,-58],[-5,-8,-76]));const n=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),M.nail);n.scale.set(4.6,2.2,6);n.position.set(-6.5,-14.8,-77);n.rotation.set(.2,.5,-.2);h.add(n);
     h.add(cap(s,19,[17,-6,-4],[21,-9,40]));h.add(cyl(M.cloth,25,31,95,'z',23,-10,88,40));h.add((()=>{const q=new THREE.Mesh(new THREE.TorusGeometry(24.6,2.4,12,40),M.cloth);q.position.set(23,-10,41);return q})())}
   root.traverse(q=>{if(q.isMesh&&!q.userData.mark){q.castShadow=q.material!==M.plaG;q.receiveShadow=true}});
-  return{root,H,W,bowl,parts,p,o,rc,marks:(()=>{const a=[];W.traverse(q=>q.userData.mark&&a.push(q));return a})()}}
+  return{root,H,W,W2,bowl,parts,p,o,rc,marks:(()=>{const a=[];W2.traverse(q=>q.userData.mark&&a.push(q));return a})()}}
 V3.build=sp=>{if(!V3.ok)return;if(V3.sp)for(const q of V3.sp){V3.sc.remove(q.root);q.root.traverse(x=>x.geometry&&x.geometry.dispose())}
   V3.sp=sp.map(q=>makeSpoon(q.p,q.o));V3.sp.forEach(q=>V3.sc.add(q.root));V3.place();V3.clear()};
 V3.place=()=>{const one=V3.layout==='one',gap=V3.hand&&V3.body==='bowl'?118:92;V3.sp.forEach((q,i)=>{q.on=!one||i===V3.cur;q.root.visible=q.on;q.root.position.x=one?0:(1-i)*gap});
   const dep=Math.max(...V3.sp.filter(q=>q.on).map(q=>q.rc));V3.dep=dep;V3.ty=-Math.max(62,dep+48);V3.table.position.y=V3.ty;
   V3.sun.position.set(-190,430,-170);V3.sun.target.position.set(0,-20,50)};
-V3.emit=(i,side)=>{const q=V3.sp&&V3.sp[i];if(!q||!q.on||V3.body!=='bowl'||V3.drops.length>=90)return;const v=new THREE.Vector3(side*(q.p.Rb+1),q.p.fb+1,(Math.random()-.5)*q.p.Rb);q.bowl.localToWorld(v);V3.drops.push({p:v,v:new THREE.Vector3(side*(120+180*Math.random()),120+240*Math.random(),(Math.random()-.5)*160),r:1+1.3*Math.random()})};
+V3.emit=(i,dx,dz=0)=>{const q=V3.sp&&V3.sp[i];if(!q||!q.on||V3.body!=='bowl'||V3.drops.length>=90)return;const n=Math.hypot(dx,dz)||1,ux=dx/n,uz=dz/n,t=(Math.random()-.5)*q.p.Rb*.7;const v=new THREE.Vector3(ux*(q.p.Rb+1)-uz*t,q.p.fb+1,uz*(q.p.Rb+1)+ux*t);q.bowl.localToWorld(v);const sp=120+180*Math.random();V3.drops.push({p:v,v:new THREE.Vector3(ux*sp+(Math.random()-.5)*80,120+240*Math.random(),uz*sp+(Math.random()-.5)*80),r:1+1.3*Math.random()})};
 V3.move=dt=>{for(const d of V3.drops){d.v.y-=9810*dt;d.p.addScaledVector(d.v,dt);if(d.p.y<V3.ty+.5){d.dead=1;V3.pud[V3.pi++%260]=[d.p.x,d.p.z,d.r*(1.5+1.4*Math.random())]}}V3.drops=V3.drops.filter(d=>!d.dead)};
 const _m=typeof THREE!=='undefined'?new THREE.Matrix4():0,_q=_m&&new THREE.Quaternion(),_qp=_m&&new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,0,0)),_v=_m&&new THREE.Vector3(),_s=_m&&new THREE.Vector3();
 V3.render=(sim,P)=>{const w=V3.host.clientWidth,h=Math.round(Math.max(340,Math.min(560,w*.56)));if(!w)return;const r=V3.r;if(V3.w!==w||V3.h!==h){V3.w=w;V3.h=h;r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.setSize(w,h,false);r.domElement.style.height=h+'px';V3.c.aspect=w/h;V3.c.updateProjectionMatrix()}
   const bg=css('--view');if(V3.bg!==bg){V3.bg=bg;V3.sc.background=new THREE.Color(bg);V3.sc.fog=new THREE.Fog(bg,650,1500);V3.m.table.color.set(css('--table'))}
   const M=sim.mag,c=x=>Math.max(-1.25,Math.min(1.25,x*M));
-  V3.sp.forEach((q,i)=>{if(!q.on)return;const z=sim.sp[i];q.H.rotation.set(0,-c(sim.Y.y[sim.i]),c(sim.Z.y[sim.i]));q.H.position.x=sim.xs*250*M;q.W.rotation.z=q.p.arch==='rigid'?0:c(z.th)-c(sim.Z.y[sim.i]);q.bowl.userData.liquid(z.eta);q.marks.forEach(m=>m.visible=V3.labels)});
+  V3.sp.forEach((q,i)=>{if(!q.on)return;const z=sim.sp[i];q.H.rotation.set(c(sim.X.y[sim.i]),-c(sim.Y.y[sim.i]),c(sim.Z.y[sim.i]));q.H.position.x=sim.xs*250*M;q.H.position.z=q.p.R+sim.zs*250*M;q.W.rotation.z=q.p.arch==='rigid'?0:c(z.th)-c(sim.Z.y[sim.i]);q.W2.rotation.x=q.p.arch==='rigid'?0:c(z.ph)-c(sim.X.y[sim.i]);q.bowl.userData.liquid(z.eta,z.etaZ);q.marks.forEach(m=>m.visible=V3.labels)});
   for(let i=0;i<90;i++){const d=V3.drops[i];_m.compose(d?d.p:_v.set(0,-9999,0),_q,d?_s.setScalar(d.r):_s.setScalar(.001));V3.dm.setMatrixAt(i,_m)}
   for(let i=0;i<260;i++){const d=V3.pud[i];_m.compose(d?_v.set(d[0],V3.ty+.15+i*.0008,d[1]):_v.set(0,-9999,0),_qp,d?_s.setScalar(d[2]):_s.setScalar(.001));V3.pm.setMatrixAt(i,_m)}V3.dm.instanceMatrix.needsUpdate=V3.pm.instanceMatrix.needsUpdate=true;
   /* 鏡頭 */
   const one=V3.layout==='one',R=P.R,dep=V3.dep,T=new THREE.Vector3();let D;
   if(V3.cam==='close'){T.set(0,-dep*.55,0);D=Math.max(150,dep*3.4)*(one?1:2.2)}else if(V3.cam==='front'){T.set(0,-dep*.45,0);D=Math.max(190,dep*3.3)*(one?1:1.95)}else{T.set(0,-dep*.35-6,R*.45);D=(one?400:500)+dep*1.1}
   const k=Math.max(1,(one?1.15:1.65)/(w/h));D*=k/V3.zoom;const e=V3.el;V3.c.position.set(T.x+D*Math.sin(V3.az)*Math.cos(e),Math.max(V3.ty+12,T.y+D*Math.sin(e)),T.z-D*Math.cos(V3.az)*Math.cos(e));V3.c.lookAt(T);
-  V3.sp.forEach(q=>q.marks.forEach(m=>{if(m.userData.star){m.quaternion.copy(q.W.getWorldQuaternion(_q).invert()).multiply(V3.c.quaternion)}}));_q.identity();
+  V3.sp.forEach(q=>q.marks.forEach(m=>{if(m.userData.star){m.quaternion.copy(q.W2.getWorldQuaternion(_q).invert()).multiply(V3.c.quaternion)}}));_q.identity();
   r.render(V3.sc,V3.c);V3.annot(w,h)};
 V3.annot=(w,h)=>{let H='',S='';const pj=v=>{const q=v.clone().project(V3.c);return[(q.x+1)/2*w,(1-q.y)/2*h]};
   const nm=[t('剛性','Rigid'),t('平衡環','Gimbal'),t('單擺','Pendulum')];
@@ -366,7 +390,7 @@ V3.annot=(w,h)=>{let H='',S='';const pj=v=>{const q=v.clone().project(V3.c);retu
 
 const $=s=>document.querySelector(s),PI=Math.PI,qs=new URLSearchParams(location.search);
 let en=qs.get('lang')==='en';const t=(z,e)=>en?e:z;
-let mode=['report','design','patient','all'].includes(qs.get('mode'))?qs.get('mode'):'report',view=qs.get('view')==='2d'?'2d':'3d',pat=null;
+let mode=['report','design','patient','all'].includes(qs.get('mode'))?qs.get('mode'):'report',view=qs.get('view')==='2d'?'2d':'3d',v2ax='front',pat=null;
 let P={...PRESETS[3].p},cur=PRESETS[3],S,vis={},fig3='s',fig4='A',last={};
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const fx=(v,d=2)=>v==null||!isFinite(v)?'–':v.toFixed(d),pct=v=>(v*100).toFixed(0)+'%';
@@ -415,7 +439,7 @@ const PG=()=>[
 ['R',t('握柄槓桿臂 R','Handle arm R'),100,200,5,'mm',0],['s',t('樞軸至湯勺距離 s','Pivot to bowl s'),0,250,.01,'mm',2]]],
 [t('質量與配重','Mass & weight'),[['m0',t('裸擺質量 m₀','Bare mass m₀'),1.5,15,.1,'g',1],['mw',t('鎢配重 m_w','Tungsten weight m_w'),0,20,.1,'g',1],['rw',t('配重距樞軸 r_w','Weight position r_w'),5,100,.05,'mm',2],['I0',t('樞軸附近寄生慣量 I₀','Parasitic inertia I₀'),0,600,5,'g·mm²',0]]],
 [t('阻尼與摩擦','Damping & friction'),[['zAuto',t('ζ 由摩擦自動估算','Estimate ζ from friction')],['zeta',t('阻尼比 ζ','Damping ratio ζ'),.01,.6,.001,'',3],['tau',t('樞軸摩擦力矩 τ_f','Pivot friction τ_f'),0,500,.5,'µN·m',1],['wire',t('含感測器導線（實驗狀態）','Sensor wires present (test rig)')]]],
-[t('激振輸入','Excitation'),[['Ay',t('偏航（平移）振幅','Yaw (translation) amplitude'),.1,3,.01,'° rms',2],['Ar',t('滾動（扭轉）振幅','Roll (twist) amplitude'),.1,3,.01,'° rms',2]]],
+[t('激振輸入','Excitation'),[['Ay',t('偏航（平移）振幅','Yaw (translation) amplitude'),.1,3,.01,'° rms',2],['Ar',t('滾動（外軸 Z）振幅','Roll (outer Z) amplitude'),.1,3,.01,'° rms',2],['Ap',t('俯仰（橫向內軸 X）振幅','Pitch (transverse inner X) amplitude'),0,3,.01,'° rms',2]]],
 [t('患者','Patient'),[['tw',t('扭轉功率占比','Twist power share'),0,20,.5,'%',1],['fpk',t('震顫峰頻率','Tremor peak frequency'),2,10.5,.01,'Hz',2]]],
 [t('湯勺與液體','Bowl & liquid'),[['Rb',t('湯勺半徑','Bowl radius'),12,30,1,'mm',0],['h',t('液深','Liquid depth'),3,15,1,'mm',0],['fb',t('液面到勺緣高度','Freeboard to rim'),1,10,.5,'mm',1]]]];
 const MODES=()=>[['report',t('報告實測','Report cases'),t('選一支做過的湯匙，數值與報告相同','Pick a built spoon; values match the report')],['design',t('自由設計','Free design'),t('改擺長、配重、摩擦，看結果怎麼變','Change length, weight, friction')],['patient',t('患者使用','Patient use'),t('選一位患者，看湯會不會灑','Pick a patient and see if it spills')],['all',t('完整分析','Full analysis'),t('所有參數、圖表與比對','All parameters, charts and checks')]];
@@ -430,8 +454,8 @@ c4:[t('圖 4　扭轉洩漏對輸入振幅','Fig 4  Twist leakage vs amplitude')
 c5:[t('圖 5　38 位模擬患者','Fig 5  38 simulated patients'),t('峰頻率人數取自報告圖 37；個別頻譜為合成，不是 PADS 原始資料。','Peak-frequency counts come from report Fig 37; individual spectra are synthetic, not raw PADS data.')],
 c6:[t('圖 6　灑出功率來自哪裡','Fig 6  Where the spill power comes from'),t('扭轉只占輸入一點點，卻可能占殘餘的一大塊。','Twist is a small part of the input but can be a large part of what remains.')]});
 function build(){
-  document.documentElement.lang=en?'en':'zh-Hant';document.title=t('防震湯匙線上模擬','Anti-tremor spoon simulator');
-  $('#hd').innerHTML=`<div class="grow"><h1>${t('打擊中心式短單擺防震湯匙：互動模擬','Center-of-Percussion Anti-Tremor Spoon: Interactive Simulator')}</h1><p>${t('拖動參數，看平移與扭轉各漏過多少、湯會不會灑。模型以報告的搖台實測校準。','Drag parameters to see how much translation and twist get through, and whether the soup spills. Calibrated against the report’s shake-table data.')}</p></div>
+  document.documentElement.lang=en?'en':'zh-Hant';document.title=t('防震湯匙線上模擬（雙軸更新版）','Anti-tremor spoon simulator (2-axis v2)');
+  $('#hd').innerHTML=`<div class="grow"><h1>${t('打擊中心式短單擺防震湯匙：互動模擬（雙軸更新版）','Center-of-Percussion Anti-Tremor Spoon: Interactive Simulator (2-Axis v2)')}</h1><p>${t('平衡環與單擺皆採用統一雙軸結構（外軸沿握柄 Z＋橫向內軸垂直握柄 X）控制二維液面平面；模型以報告的搖台實測校準。','Both gimbal and pendulum share the same two-axis layout (outer Z along handle + transverse inner X) to orient the 2D liquid plane; calibrated against shake-table data.')}</p></div>
   <div class="row"><button id="lang">${en?'中文':'English'}</button><button id="xc">CSV</button><button id="xj">JSON</button><button id="xm">${t('分析報告 .md','Report .md')}</button></div>`;
   $('#modes').innerHTML=MODES().map(m=>`<button data-m="${m[0]}"><b>${m[1]}</b><span>${m[2]}</span></button>`).join('');
   $('#params').innerHTML=`<h2>${t('參數','Parameters')}</h2><div id="spec"></div>`+PG().map(([h,ps],gi)=>`<div data-g="${gi}"><h3>${h}</h3>`+ps.map(q=>{const k=q[0];
@@ -447,7 +471,7 @@ function build(){
   <div id="v3"><div class="bar2">${seg('lay',t('顯示','Show'),[['three',t('三支並排','All three')],['one',t('只看目前這支','Selected only')]],V3.layout)}${seg('cam',t('鏡頭','Camera'),[['all',t('整支湯匙','Whole spoon')],['close',t('防震機構特寫','Mechanism close-up')],['front',t('正面','Front')]],V3.cam)}${seg('body',t('樣貌','Fitted with'),[['bowl',t('裝湯勺','Bowl')],['imu',t('搖台實驗（感測器）','Test rig (sensor)')]],V3.body)}</div>
   <div class="v3w"><div class="lab"></div><svg></svg></div>
   <div class="row opt"><label class="chk"><input type="checkbox" id="v_lab">${t('零件標示','Part labels')}</label><label class="chk"><input type="checkbox" id="v_gh">${t('外框半透明','See-through frame')}</label><label class="chk"><input type="checkbox" id="v_ha">${t('顯示手','Show hand')}</label><button id="z_in" aria-label="${t('放大','Zoom in')}">＋</button><button id="z_out" aria-label="${t('縮小','Zoom out')}">－</button><span class="sub" style="margin:0">${t('拖曳畫面可旋轉','Drag to rotate')}</span></div></div>
-  <div id="v2"><p class="sub">${t('從握柄末端看過去。紅點為樞軸、藍點為質心、綠星為打擊中心。','Viewed along the handle. Red: pivot, blue: center of mass, green star: center of percussion.')}</p><canvas id="anim" height="330"></canvas></div>
+  <div id="v2"><div class="bar2">${seg('v2ax',t('2D 平面軸向','2D plane axis'),[['front',t('外軸正面（左右擺）','Outer axis front (lateral)')],['side',t('內軸側面（前後擺）','Inner axis side (fore-aft)')]],v2ax)}</div><p class="sub" id="v2cap">${t('水面為二維平面，由外軸（沿握柄 Z）與橫向內軸（垂直握柄 X）共同控制。紅點為樞軸、藍點為質心、綠星為打擊中心。','A liquid surface is a 2D plane controlled by two orthogonal axes: outer axis along handle (Z) and transverse inner axis (X). Red: pivot, blue: CoM, green star: CoP.')}</p><canvas id="anim" height="330"></canvas></div>
   <div class="spill" id="spill"></div>
   <div class="tools"><button id="play"></button><button id="rst">${t('歸零','Reset')}</button><button id="scoop">${t('舀一勺','Scoop once')}</button><label class="row">${t('速度','Speed')}<select id="spd"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.2">0.2×</option><option value="0.1">0.1×</option></select></label><label class="row">${t('動作放大','Motion scale')}<select id="mag"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><label class="chk" style="margin:0"><input type="checkbox" id="slo">${t('加入液面共振','Include liquid resonance')}</label></div>${mount('w1',150)}</section>
   <section id="kpis" data-s="kpis"></section>
@@ -474,8 +498,8 @@ function build(){
 function setMode(m){mode=m;if(m==='report'&&!cur)pick(PRESETS[3]);if(m==='patient'){if(!pat)pat=PATIENTS[0];applyPat()}else if(m==='report'||m==='design'){if(pat){pat=null;const b=PRESETS[3].p;for(const k of['mode','Ay','Ar','fpk'])P[k]=b[k]}}
   const on=SHOW[m].split(' ');document.querySelectorAll('[data-s]').forEach(e=>e.hidden=!on.includes(e.dataset.s));document.querySelectorAll('[data-g]').forEach(e=>e.hidden=!PGSHOW[m].includes(+e.dataset.g));document.querySelectorAll('[data-m]').forEach(b=>{b.classList.toggle('on',b.dataset.m===m);b.setAttribute('aria-pressed',b.dataset.m===m)});
   document.querySelectorAll('[data-pg]').forEach(e=>e.hidden=m==='patient'&&e.dataset.pg!=='0');$('#pt1').textContent=m==='design'?t('從哪一支開始改','Start from'):t('選一支湯匙','Pick a spoon');sync();setView();update()}
-function applyPat(){if(!pat)return;P.mode='burst';P.fpk=pat.fpk;P.Ay=+(pat.peak/4.65).toFixed(2);P.Ar=.79}
-function pick(q){const e={};for(const k of['mode','Ay','Ar','fpk','tw','Rb','h','fb'])e[k]=P[k];cur=q;P={...q.p,...e}}
+function applyPat(){if(!pat)return;P.mode='burst';P.fpk=pat.fpk;P.Ay=+(pat.peak/4.65).toFixed(2);P.Ar=.79;P.Ap=.45}
+function pick(q){const e={};for(const k of['mode','Ay','Ar','Ap','fpk','tw','Rb','h','fb'])e[k]=P[k];cur=q;P={...q.p,...e}}
 function setView(){$('#v3').hidden=view!=='3d';$('#v2').hidden=view!=='2d'}
 const MECH=['arch','R','s','m0','mw','rw','I0','zAuto','zeta','tau','wire'];
 function bind(){
@@ -484,7 +508,7 @@ function bind(){
     if(MECH.includes(k)){cur=null;delete P.cal}sync();queue()}}
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
   const sg=(id,f)=>document.querySelectorAll(`[data-${id}]`).forEach(b=>b.onclick=()=>{f(b.dataset[id]);document.querySelectorAll(`[data-${id}]`).forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
-  sg('view',v=>{view=v==='3d'&&!V3.ok?'2d':v;setView()});sg('in',v=>{P.mode=v;update()});sg('lay',v=>{V3.pick=1;V3.layout=v;V3.place();V3.clear()});sg('cam',v=>{V3.cam=v;V3.zoom=1;if(v==='front'){V3.az=0;V3.el=.08}else if(v==='close'){V3.az=-.6;V3.el=.22}else{V3.az=-.72;V3.el=.38}});sg('body',v=>{V3.body=v;V3.build(sim.sp)});
+  sg('view',v=>{view=v==='3d'&&!V3.ok?'2d':v;setView()});sg('v2ax',v=>{v2ax=v;paint()});sg('in',v=>{P.mode=v;update()});sg('lay',v=>{V3.pick=1;V3.layout=v;V3.place();V3.clear()});sg('cam',v=>{V3.cam=v;V3.zoom=1;if(v==='front'){V3.az=0;V3.el=.08}else if(v==='close'){V3.az=-.6;V3.el=.22}else{V3.az=-.72;V3.el=.38}});sg('body',v=>{V3.body=v;V3.build(sim.sp)});
   const ck=(id,k,f)=>{const e=$('#'+id);e.checked=V3[k];e.onchange=()=>{V3[k]=e.checked;f&&V3.build(sim.sp)}};ck('v_lab','labels');ck('v_gh','ghost',1);ck('v_ha','hand',1);$('#z_in').onclick=()=>V3.zoom=Math.min(4,V3.zoom*1.2);$('#z_out').onclick=()=>V3.zoom=Math.max(.4,V3.zoom/1.2);
   document.querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>{pat=PATIENTS[+b.dataset.pa];applyPat();sync();update()});
   document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{pick(PRESETS[+b.dataset.i]);sync();update()});
@@ -599,17 +623,26 @@ function png(id,sec){const T=TITLES()[id],cs=[...sec.querySelectorAll('.ch')],d=
   k.toBlob(b=>save(id+'.png',b))}
 /* ---------- 即時動畫 ---------- */
 const sim={run:!matchMedia('(prefers-reduced-motion:reduce)').matches,spd:.5,mag:1,slosh:false,scoop:-1,i:0,key:''};
-function resetSim(){const key=[P.mode,P.Ay,P.Ar,P.fpk].join();if(sim.key!==key){sim.key=key;sim.Y=Phys.table(P.mode,P.Ay,P.fpk,1);sim.Z=Phys.table(P.mode,P.Ar,P.fpk,4)}
-  const ex={Ay:P.Ay,Ar:P.Ar,R:P.R,mode:P.mode,fpk:P.fpk,Rb:P.Rb,h:P.h,fb:P.fb},pp=[{...PRESETS[0].p,...ex},P.arch==='gimbal'?P:{...GIM,...ex},Phys.isPend(P)?P:{...PRESETS[3].p,...ex}];V3.cur=P.arch==='rigid'?0:P.arch==='gimbal'?1:2;
-  sim.sp=pp.map(p=>{const o=Phys.derive(p);return{p,o,b:Phys.body(p,o),y:Phys.summary(p).yaw}}).map(q=>({...q,s:[0,0],eta:0,ed:0,spill:0,drops:[],lat:0,sq:0,sx:0}));sim.i=0;sim.tt=0;sim.n=0;sim.xs=0;sim.scoop=-1;sim.hist=[];sim.acc=0;if(V3.ok)V3.build(sim.sp)}
-function tick(){const N=Phys.NT,i=sim.i,j=(i+1)%N,R=P.R/1000,dt=Phys.DT;let sa=0;
-  if(sim.scoop>=0){const u=sim.scoop/.8;if(u>=1){sim.scoop=-1;sim.xs=0}else{sa=.1/.64*(60*u-180*u*u+120*u**3);sim.xs=.1*(10*u**3-15*u**4+6*u**5);sim.scoop+=dt}}
-  const a0=R*sim.Y.a[i]+sa,a1=R*sim.Y.a[j]+sa,w0=sim.Z.v[i],w1=sim.Z.v[j],w1l=2*PI*S.o.f1,crit=Math.atan(P.fb/P.Rb);
-  for(const[qi,q]of sim.sp.entries()){if(q.b.rigid){q.lat=a1+9.81*sim.Z.y[j];q.th=sim.Z.y[j]}else{const pdd=Phys.step(q.b,q.s,a0,a1,w0,w1);q.lat=a1+q.b.rc*pdd+9.81*Math.sin(q.s[0]);q.th=q.s[0]}
-    const e=Math.atan(q.lat/9.81);if(sim.slosh){q.ed+=dt*(w1l*w1l*(e-q.eta)-.06*w1l*q.ed);q.eta+=dt*q.ed;if(Math.abs(q.eta)>1){q.eta=Math.sign(q.eta);q.ed=0}}else q.eta=e;
-    q.sq+=q.lat**2;const ex=Math.abs(q.eta)-crit;if(ex>0){q.spill+=ex*dt*100;q.em=(q.em||0)+ex*dt*160;if(q.em>1){q.em=0;q.drops.push({side:-Math.sign(q.eta),t:0,r:Math.random()});if(V3.ok&&view==='3d')V3.emit(qi,-Math.sign(q.eta))}}
+function resetSim(){const key=[P.mode,P.Ay,P.Ar,P.Ap,P.fpk].join();if(sim.key!==key){sim.key=key;sim.Y=Phys.table(P.mode,P.Ay,P.fpk,1);sim.Z=Phys.table(P.mode,P.Ar,P.fpk,4);sim.X=P.Ap>0?Phys.table(P.mode,P.Ap,P.fpk,9):{y:new Float64Array(Phys.NT),v:new Float64Array(Phys.NT),a:new Float64Array(Phys.NT)}}
+  const ex={Ay:P.Ay,Ar:P.Ar,Ap:P.Ap,R:P.R,mode:P.mode,fpk:P.fpk,Rb:P.Rb,h:P.h,fb:P.fb},pp=[{...PRESETS[0].p,...ex},P.arch==='gimbal'?P:{...GIM,...ex},Phys.isPend(P)?P:{...PRESETS[3].p,...ex}];V3.cur=P.arch==='rigid'?0:P.arch==='gimbal'?1:2;
+  sim.sp=pp.map(p=>{const o=Phys.derive(p);return{p,o,b:Phys.body(p,o),y:Phys.summary(p).yaw}}).map(q=>({...q,s:[0,0],s2:[0,0],th:0,ph:0,eta:0,ed:0,etaZ:0,edZ:0,spill:0,drops:[],lat:0,latZ:0,sq:0,sx:0}));sim.i=0;sim.tt=0;sim.n=0;sim.xs=0;sim.zs=0;sim.scoop=-1;sim.hist=[];sim.acc=0;if(V3.ok)V3.build(sim.sp)}
+function tick(){const N=Phys.NT,i=sim.i,j=(i+1)%N,R=P.R/1000,dt=Phys.DT;let sa=0,sf=0;
+  if(sim.scoop>=0){const u=sim.scoop/.8;if(u>=1){sim.scoop=-1;sim.xs=0;sim.zs=0}else{const scAcc=.1/.64*(60*u-180*u*u+120*u**3),scPos=.1*(10*u**3-15*u**4+6*u**5);sa=scAcc*.8;sf=-scAcc*.65;sim.xs=scPos*.8;sim.zs=scPos*.65;sim.scoop+=dt}}
+  const a0=R*sim.Y.a[i]+sa,a1=R*sim.Y.a[j]+sa,w0=sim.Z.v[i],w1=sim.Z.v[j];
+  const af0=-.35*R*sim.X.a[i]+sf,af1=-.35*R*sim.X.a[j]+sf,wx0=sim.X.v[i],wx1=sim.X.v[j];
+  const w1l=2*PI*S.o.f1,crit=Math.atan(P.fb/P.Rb);
+  for(const[qi,q]of sim.sp.entries()){
+    if(q.b.rigid){q.lat=a1+9.81*sim.Z.y[j];q.th=sim.Z.y[j];q.latZ=af1+9.81*sim.X.y[j];q.ph=sim.X.y[j]}
+    else{const pdd=Phys.step(q.b,q.s,a0,a1,w0,w1);q.lat=a1+q.b.rc*pdd+9.81*Math.sin(q.s[0]);q.th=q.s[0];
+      const pdd2=Phys.step(q.b,q.s2,af0,af1,wx0,wx1);q.latZ=af1+q.b.rc*pdd2+9.81*Math.sin(q.s2[0]);q.ph=q.s2[0]}
+    const e=Math.atan(q.lat/9.81),ez=Math.atan(q.latZ/9.81);
+    if(sim.slosh){q.ed+=dt*(w1l*w1l*(e-q.eta)-.06*w1l*q.ed);q.eta+=dt*q.ed;if(Math.abs(q.eta)>1){q.eta=Math.sign(q.eta);q.ed=0}
+      q.edZ+=dt*(w1l*w1l*(ez-q.etaZ)-.06*w1l*q.edZ);q.etaZ+=dt*q.edZ;if(Math.abs(q.etaZ)>1){q.etaZ=Math.sign(q.etaZ);q.edZ=0}}
+    else{q.eta=e;q.etaZ=ez}
+    q.sq+=q.lat**2+q.latZ**2;const etaTot=Math.hypot(q.eta,q.etaZ),ex=etaTot-crit;
+    if(ex>0){q.spill+=ex*dt*100;q.em=(q.em||0)+ex*dt*160;if(q.em>1){q.em=0;const side=v2ax==='side'?Math.sign(q.etaZ||1):-Math.sign(q.eta||1);q.drops.push({side,t:0,r:Math.random()});if(V3.ok&&view==='3d')V3.emit(qi,-q.eta,q.etaZ)}}
     for(const d of q.drops)d.t+=dt;q.drops=q.drops.filter(d=>d.t<.45)}
-  sim.n++;sim.tt+=dt;if(sim.n%10===0){sim.hist.push([sim.tt,...sim.sp.map(q=>q.lat/9.81)]);if(sim.hist.length>400)sim.hist.shift()}sim.i=j}
+  sim.n++;sim.tt+=dt;if(sim.n%10===0){sim.hist.push([sim.tt,...sim.sp.map(q=>Math.hypot(q.lat,q.latZ)*Math.sign(q.lat||1)/9.81)]);if(sim.hist.length>400)sim.hist.shift()}sim.i=j}
 let pt=0,fr=0,vis3=true;const io=new IntersectionObserver(e=>vis3=e[e.length-1].isIntersecting);function loop(ts){const dt=Math.min(.05,(ts-pt)/1000||0);pt=ts;if(S&&$('#anim')){if(sim.run){sim.acc+=dt*sim.spd/Phys.DT;const n0=sim.n;while(sim.acc>=1){tick();sim.acc--}if(V3.ok)V3.move((sim.n-n0)*Phys.DT)}if(vis3!==false){if(view==='3d')V3.render(sim,P);else paint()}if(fr++%4===0)strip()}requestAnimationFrame(loop)}
 function strip(){const h=sim.hist,x1=Math.max(4,sim.tt),names=[t('剛性','Rigid'),t('平衡環','Gimbal'),t('單擺','Pendulum')],mx=Math.max(.2,...h.map(q=>Math.max(...q.slice(1).map(Math.abs)))),m=[.2,.5,1,2,5].find(v=>v>=mx)||10;
   $('#spill').innerHTML=sim.sp.map((q,k)=>`<div class="${k===V3.cur?'cur':''}">${names[k]}<br><b>${q.spill.toFixed(1)}</b> <span class="sub">${t('灑出指數','spill index')}</span><br><span class="sub">${t('平移漏過','Translation passed')} <b>${fx(q.y,3)}</b></span></div>`).join('');
@@ -617,16 +650,20 @@ function strip(){const h=sim.hist,x1=Math.max(4,sim.tt),names=[t('剛性','Rigid
 function paint(){const cv=$('#anim'),w=cv.clientWidth,h=330,d=devicePixelRatio||1;if(cv.width!==Math.round(w*d)){cv.width=Math.round(w*d);cv.height=h*d;cv.style.height=h+'px'}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.fillStyle=css('--band');g.fillRect(0,0,w,h);
   const cw=w/3,M=sim.mag,crit=Math.atan(P.fb/P.Rb),lab=[t('剛性','Rigid'),t('平衡環','Gimbal'),t('單擺','Pendulum')],O=sim.sp[2].o,ink=css('--ink'),ink2=css('--ink2');g.font='600 14px "PingFang TC",system-ui,sans-serif';
   const Lmax=Math.max(26,O.rc,O.Lp),k0=Math.min(3.6,cw/82),kp=Math.min(k0,205/(Lmax+P.Rb*.9+8));
-  sim.sp.forEach((q,n)=>{const k=n===2?kp:k0,x0=cw*(n+.5),y0=80,xp=(P.R*sim.Y.y[sim.i]+sim.xs*1000*.25)*M*k,rc=n===2?O.rc:0,th=Math.max(-1.2,Math.min(1.2,q.th*M));
+  const isSide=v2ax==='side';
+  sim.sp.forEach((q,n)=>{const k=n===2?kp:k0,x0=cw*(n+.5),y0=80,xp=isSide?((-.35*P.R*sim.X.y[sim.i]+sim.zs*1000*.25)*M*k):((P.R*sim.Y.y[sim.i]+sim.xs*1000*.25)*M*k),rc=n===2?O.rc:0,th=Math.max(-1.2,Math.min(1.2,(isSide?-q.ph:q.th)*M)),hAng=isSide?sim.X.y[sim.i]*M:-sim.Z.y[sim.i]*M,eta2d=isSide?-q.etaZ:q.eta;
     g.save();g.beginPath();g.rect(cw*n,0,cw,h);g.clip();if(n){g.strokeStyle=css('--line');g.lineWidth=1;g.beginPath();g.moveTo(cw*n+.5,0);g.lineTo(cw*n+.5,h);g.stroke()}
     g.fillStyle=ink;g.textAlign='center';g.fillText(lab[n],x0,22);
     g.setLineDash([3,4]);g.strokeStyle=ink2;g.lineWidth=1;g.beginPath();g.moveTo(x0,34);g.lineTo(x0,h-8);g.stroke();g.setLineDash([]);
     g.translate(x0+xp,y0+(rc?0:50));
-    /* 握柄截面 */g.save();g.rotate(-sim.Z.y[sim.i]*M);g.strokeStyle=ink2;g.lineWidth=5;g.beginPath();g.roundRect(-P.Rb*k*(rc?.35:1.22),rc?-14:-P.Rb*k*.55,P.Rb*k*(rc?.7:2.44),rc?28:P.Rb*k*1.1+14,8);g.stroke();g.restore();
-    g.rotate(-th);if(rc){g.strokeStyle=ink;g.lineWidth=3;g.beginPath();g.moveTo(0,0);g.lineTo(0,rc*k);g.stroke()}
+    /* 握柄截面（正面看外軸 Z，側面看橫向內軸 X） */g.save();g.rotate(hAng);g.strokeStyle=ink2;g.lineWidth=5;
+    if(isSide){g.beginPath();g.moveTo(P.Rb*k*.55,0);g.lineTo(cw*.48,0);g.stroke();g.beginPath();g.roundRect(-P.Rb*k*.55,-11,P.Rb*k*1.1,22,7);g.stroke()}
+    else{g.beginPath();g.roundRect(-P.Rb*k*(rc?.62:1.22),rc?-12:-P.Rb*k*.55,P.Rb*k*(rc?1.24:2.44),rc?24:P.Rb*k*1.1+14,8);g.stroke()}
+    g.restore();
+    g.rotate(-th);if(rc){if(!isSide){g.strokeStyle=css('--c1');g.lineWidth=5;g.lineCap='round';g.beginPath();g.moveTo(-P.Rb*k*.36,0);g.lineTo(P.Rb*k*.36,0);g.stroke()}g.strokeStyle=ink;g.lineWidth=3;g.beginPath();g.moveTo(0,0);g.lineTo(0,rc*k);g.stroke()}
     /* 湯勺：液面中心在 rc */const r=P.Rb*k,dep=Math.max(8,(P.h+P.fb)*k),fb=P.fb*k,yc=rc*k;
     g.save();g.translate(0,yc);const bowl=()=>{g.beginPath();g.moveTo(-r,-fb);g.bezierCurveTo(-r*.92,dep*1.15-fb,r*.92,dep*1.15-fb,r,-fb)};
-    g.save();bowl();g.closePath();g.fillStyle=css('--sf');g.fill();g.clip();const tn=Math.tan(Math.max(-1.2,Math.min(1.2,q.eta)));g.fillStyle=css('--soup');g.beginPath();g.moveTo(-r*1.2,-r*1.2*tn);g.lineTo(r*1.2,r*1.2*tn);g.lineTo(r*1.2,r*3);g.lineTo(-r*1.2,r*3);g.fill();g.restore();
+    g.save();bowl();g.closePath();g.fillStyle=css('--sf');g.fill();g.clip();const tn=Math.tan(Math.max(-1.2,Math.min(1.2,eta2d)));g.fillStyle=css('--soup');g.beginPath();g.moveTo(-r*1.2,-r*1.2*tn);g.lineTo(r*1.2,r*1.2*tn);g.lineTo(r*1.2,r*3);g.lineTo(-r*1.2,r*3);g.fill();g.restore();
     bowl();g.strokeStyle=ink;g.lineWidth=3;g.stroke();
     g.fillStyle=css('--soup');for(const dr of q.drops){const x=dr.side*(r+4+dr.r*10+dr.t*60),y=-fb-6*dr.r-40*dr.t+900*dr.t*dr.t;g.beginPath();g.arc(x,y,2+2*dr.r,0,7);g.fill()}g.restore();
     const dot=(y,c,rr)=>{g.fillStyle=c;g.beginPath();g.arc(0,y,rr,0,7);g.fill();g.strokeStyle=css('--sf');g.lineWidth=1.5;g.stroke()};
