@@ -6,7 +6,9 @@
 
 **▶ 開啟模擬：https://hhl9999.github.io/anti-tremor-spoon/**
 
-用電腦或手機的瀏覽器開啟即可，不需安裝，可切換中文與英文。
+**🎬 觀看介紹影片（約 1 分 11 秒）：https://hhl9999.github.io/anti-tremor-spoon/demo-video.mp4**
+
+模擬用電腦或手機的瀏覽器開啟即可，不需安裝，可切換中文與英文。
 
 ![模擬畫面：剛性湯匙、平衡環湯匙、單擺湯匙三支並排比較](screenshot.png)
 
